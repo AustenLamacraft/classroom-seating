@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Classroom Seating Assigner</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#f0f4f8;color:#333;padding:20px;min-height:100vh}
+    .container{max-width:1100px;margin:0 auto}
+    h1{text-align:center;font-size:26px;margin-bottom:20px;color:#1a202c}
+    .card{background:white;border-radius:12px;padding:20px;margin-bottom:18px;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+    .card h2{font-size:16px;margin-bottom:14px;color:#2d3748;border-bottom:2px solid #e2e8f0;padding-bottom:8px;text-transform:uppercase;letter-spacing:.5px}
+
+    /* Student grid */
+    .student-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:5px;max-height:260px;overflow-y:auto;padding:2px}
+    .student-entry{display:flex;align-items:center;gap:4px;padding:4px 6px;background:#f7fafc;border:1px solid #e2e8f0;border-radius:6px}
+    .student-num{font-size:10px;color:#a0aec0;min-width:16px}
+    .student-name-input{flex:1;border:none;background:transparent;font-size:12px;padding:2px;outline:none;min-width:0}
+    .gender-toggle{padding:2px 7px;font-size:11px;border:1px solid;border-radius:4px;cursor:pointer;font-weight:700}
+    .gender-toggle.boy{background:#ebf8ff;color:#2b6cb0;border-color:#90cdf4}
+    .gender-toggle.girl{background:#fff5f7;color:#b83280;border-color:#fbb6ce}
+
+    /* Controls */
+    .controls-row{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;margin-bottom:12px}
+    .ctrl{display:flex;flex-direction:column;gap:3px}
+    .ctrl label{font-size:11px;color:#718096;font-weight:600;text-transform:uppercase}
+    .ctrl input{padding:6px 8px;border:1px solid #e2e8f0;border-radius:6px;font-size:13px;width:110px}
+    .btn{padding:8px 16px;border:none;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600;transition:opacity .15s}
+    .btn:hover{opacity:.85}
+    .btn:disabled{opacity:.4;cursor:not-allowed}
+    .btn-primary{background:#4299e1;color:#fff}
+    .btn-success{background:#48bb78;color:#fff}
+    .btn-danger{background:#fc8181;color:#fff}
+    .btn-sm{background:#e2e8f0;color:#4a5568;padding:6px 12px;font-size:12px}
+
+    /* Progress */
+    .prog-wrap{margin-top:12px}
+    .prog-bar-outer{height:8px;background:#e2e8f0;border-radius:4px;overflow:hidden}
+    .prog-bar-inner{height:100%;background:#4299e1;border-radius:4px;width:0;transition:width .1s}
+    .prog-text{font-size:12px;color:#718096;margin-top:4px}
+
+    /* Classroom – two-column layout */
+    .classroom-wrap{overflow-x:auto}
+    .board-label{background:#276749;color:#fff;text-align:center;padding:10px;border-radius:8px;font-weight:700;font-size:13px;letter-spacing:2px;margin-bottom:16px}
+    /* 4-column grid: row-label | left-desk area | aisle | right-desk area */
+    .cl-grid{display:grid;grid-template-columns:88px 1fr 52px 1fr;row-gap:10px;align-items:center}
+    .cl-lbl{font-size:11px;color:#718096;text-align:right;padding-right:6px;white-space:nowrap}
+    .cl-lbl.front{color:#276749;font-weight:700}
+    .cl-left{display:flex;justify-content:flex-end}
+    .cl-right{display:flex;justify-content:flex-start}
+    .cl-aisle{display:flex;align-items:center;justify-content:center;height:100%;border-left:2px dashed #cbd5e0;border-right:2px dashed #cbd5e0;color:#a0aec0;font-size:10px}
+    .desk-block{background:#744210;border-radius:8px;padding:5px;display:flex;gap:4px}
+    .seat{width:92px;height:54px;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;font-weight:600;position:relative;cursor:default}
+    .seat.boy{background:#3182ce;color:#fff}
+    .seat.girl{background:#c53f8c;color:#fff}
+    .seat.empty{background:#e2e8f0;color:#a0aec0;font-weight:400;font-style:italic;font-size:11px}
+    .seat-sub{font-size:9px;opacity:.8;margin-top:2px}
+    .repeat-dot{position:absolute;top:4px;right:4px;width:8px;height:8px;background:#f6e05e;border-radius:50%;border:1px solid rgba(0,0,0,.25)}
+
+    /* Stats */
+    .stats-row{display:flex;flex-wrap:wrap;gap:8px}
+    .chip{padding:5px 12px;background:#edf2f7;border-radius:20px;font-size:12px}
+    .chip strong{color:#2b6cb0}
+    .chip.warn{background:#fff5f5;color:#c53030}
+    .chip.ok{background:#f0fff4;color:#276749}
+
+    /* Legend */
+    .legend{display:flex;gap:14px;font-size:12px;margin-bottom:14px;flex-wrap:wrap}
+    .legend-item{display:flex;align-items:center;gap:5px}
+    .swatch{width:14px;height:14px;border-radius:3px}
+    .swatch.boy{background:#3182ce}
+    .swatch.girl{background:#c53f8c}
+    .swatch.empty{background:#e2e8f0;border:1px solid #ccc}
+    .swatch.dot{background:#f6e05e;border-radius:50%;border:1px solid #ccc}
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>🏫 Classroom Seating Assigner</h1>
+
+  <!-- Students -->
+  <div class="card">
+    <h2>Students</h2>
+    <div class="student-grid" id="studentGrid"></div>
+    <div style="margin-top:10px;display:flex;gap:8px">
+      <button class="btn btn-sm" onclick="resetNames()">Reset Default Names</button>
+      <button class="btn btn-sm" onclick="exportHistory()">Export History JSON</button>
+      <button class="btn btn-sm" onclick="importHistory()">Import History JSON</button>
+    </div>
+  </div>
+
+  <!-- Settings -->
+  <div class="card">
+    <h2>Generate Seating</h2>
+    <div class="controls-row">
+      <div class="ctrl"><label>Iterations</label><input type="number" id="iterations" value="60000" min="1000" max="500000" step="5000"></div>
+      <div class="ctrl"><label>Temperature T₀</label><input type="number" id="temperature" value="80" min="1" max="500"></div>
+      <div class="ctrl"><label>Gender Mix Weight</label><input type="number" id="genderW" value="10" min="0" max="200"></div>
+      <div class="ctrl"><label>New Neighbour Weight</label><input type="number" id="newNeighW" value="50" min="0" max="200"></div>
+      <div class="ctrl"><label>Repeat Pair Weight</label><input type="number" id="histW" value="25" min="0" max="200"></div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn btn-primary" id="runBtn" onclick="runMC()">▶ Generate Seating</button>
+      <button class="btn btn-success" id="acceptBtn" onclick="acceptSeating()" disabled>✔ Accept &amp; Save to History</button>
+      <button class="btn btn-danger" onclick="clearHistory()">✕ Clear History</button>
+    </div>
+    <div class="prog-wrap" id="progWrap" style="display:none">
+      <div class="prog-bar-outer"><div class="prog-bar-inner" id="progBar"></div></div>
+      <div class="prog-text" id="progText">Starting…</div>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="card" id="statsCard" style="display:none">
+    <h2>Statistics</h2>
+    <div class="stats-row" id="statsRow"></div>
+  </div>
+
+  <!-- Classroom -->
+  <div class="card" id="classCard" style="display:none">
+    <h2>Classroom Layout</h2>
+    <div class="legend">
+      <div class="legend-item"><div class="swatch boy"></div>Boy</div>
+      <div class="legend-item"><div class="swatch girl"></div>Girl</div>
+      <div class="legend-item"><div class="swatch empty"></div>Empty</div>
+      <div class="legend-item"><div class="swatch dot"></div>All neighbors are repeats</div>
+    </div>
+    <div class="classroom-wrap">
+      <div class="board-label">▪ BOARD — FRONT OF CLASS ▪</div>
+      <div class="cl-grid" id="seatingDisplay"></div>
+    </div>
+  </div>
+
+  <!-- History -->
+  <div class="card">
+    <h2>Seating History</h2>
+    <div id="historyDiv" style="font-size:13px;color:#4a5568;line-height:1.7">No seating history yet.</div>
+  </div>
+</div>
+
+<script>
+// ─── DATA ───────────────────────────────────────────────────────────────────
+const NUM_STUDENTS = 30;
+const NUM_DESKS = 9;
+const SEATS_PER_DESK = 4;
+const TOTAL_SEATS = NUM_DESKS * SEATS_PER_DESK; // 36
+const NUM_EMPTY = TOTAL_SEATS - NUM_STUDENTS;   // 6
+
+// Two-column classroom layout matching the physical room:
+//   Left column:  desks 0-4  (rows 1-5, top=front to bottom=back)
+//   Right column: desks 5-8  (rows 1, 3, 4, 5 — no desk at row 2)
+//
+// Display grid rows:  [row1: 0|5]  [row2: 1|—]  [row3: 2|6]  [row4: 3|7]  [row5: 4|8]
+//
+// Front row (row 1): desks 0 and 5 — always fully occupied.
+// Back rows (rows 4-5): desks 3,4 (left) and 7,8 (right) — empties go here.
+const DESK_LAYOUT = [
+  // [rowLabel, isFront, leftDeskIdx, rightDeskIdx|null]
+  ['Row 1', true,  0, 5],
+  ['Row 2', false, 1, null],
+  ['Row 3', false, 2, 6],
+  ['Row 4', false, 3, 7],
+  ['Row 5', false, 4, 8],
+];
+const FRONT_DESKS = new Set([0, 5]);
+const MIDDLE_DESKS = new Set([1, 2, 6]);   // penalty for empties, but less harsh
+// Back desks: 3, 4, 7, 8 — empties allowed at ends
+
+const DEFAULT_STUDENTS = [
+  // 16 boys
+  {name:'Daniel',  gender:'boy'},
+  {name:'Tom',     gender:'boy'},
+  {name:'Max',     gender:'boy'},
+  {name:'Jason',   gender:'boy'},
+  {name:'Vlad',    gender:'boy'},
+  {name:'Ezekiel', gender:'boy'},
+  {name:'David',   gender:'boy'},
+  {name:'Philipp', gender:'boy'},
+  {name:'Alex',    gender:'boy'},
+  {name:'Austin',  gender:'boy'},
+  {name:'William', gender:'boy'},
+  {name:'Thoma',   gender:'boy'},
+  {name:'Renzo',   gender:'boy'},
+  {name:'Aivin',   gender:'boy'},
+  {name:'Laurie',  gender:'boy'},
+  {name:'Rowan',   gender:'boy'},
+  // 14 girls
+  {name:'Rania',   gender:'girl'},
+  {name:'Gemm',    gender:'girl'},
+  {name:'Laura',   gender:'girl'},
+  {name:'Kate',    gender:'girl'},
+  {name:'Elsie',   gender:'girl'},
+  {name:'Isobel',  gender:'girl'},
+  {name:'Shania',  gender:'girl'},
+  {name:'Riogha',  gender:'girl'},
+  {name:'Aya',     gender:'girl'},
+  {name:'Maryar',  gender:'girl'},
+  {name:'Lucia',   gender:'girl'},
+  {name:'Eva',     gender:'girl'},
+  {name:'Rosie',   gender:'girl'},
+  {name:'Manka',   gender:'girl'},
+];
+
+let students = DEFAULT_STUDENTS.map(s => ({...s}));
+// history[i][j] = times student i and j have been adjacent
+let history = Array.from({length:NUM_STUDENTS}, () => new Array(NUM_STUDENTS).fill(0));
+let sessionCount = 0;
+let currentSeating = null; // array of 36: student index | null
+
+// ─── PERSISTENCE ────────────────────────────────────────────────────────────
+function saveState() {
+  try {
+    localStorage.setItem('cs_students', JSON.stringify(students));
+    localStorage.setItem('cs_history', JSON.stringify(history));
+    localStorage.setItem('cs_sessions', String(sessionCount));
+  } catch(e) {}
+}
+function loadState() {
+  try {
+    const s = localStorage.getItem('cs_students');
+    const h = localStorage.getItem('cs_history');
+    const n = localStorage.getItem('cs_sessions');
+    if (s) students = JSON.parse(s);
+    if (h) history = JSON.parse(h);
+    if (n) sessionCount = parseInt(n) || 0;
+  } catch(e) {}
+}
+function exportHistory() {
+  const data = JSON.stringify({students, history, sessionCount}, null, 2);
+  const a = document.createElement('a');
+  a.href = 'data:application/json,' + encodeURIComponent(data);
+  a.download = 'seating-history.json';
+  a.click();
+}
+function importHistory() {
+  const input = document.createElement('input');
+  input.type = 'file'; input.accept = '.json';
+  input.onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const d = JSON.parse(ev.target.result);
+        if (d.students) students = d.students;
+        if (d.history) history = d.history;
+        if (d.sessionCount) sessionCount = d.sessionCount;
+        saveState(); renderStudentGrid(); updateHistoryDisplay();
+        alert('History imported successfully.');
+      } catch(err) { alert('Invalid JSON file.'); }
+    };
+    reader.readAsText(file);
+  };
+  input.click();
+}
+
+// ─── STUDENT EDITOR ──────────────────────────────────────────────────────────
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+function renderStudentGrid() {
+  const grid = document.getElementById('studentGrid');
+  grid.innerHTML = '';
+  students.forEach((s, i) => {
+    const div = document.createElement('div');
+    div.className = 'student-entry';
+    div.innerHTML =
+      `<span class="student-num">${i+1}</span>` +
+      `<input class="student-name-input" type="text" value="${esc(s.name)}" onchange="students[${i}].name=this.value;saveState()">` +
+      `<button class="gender-toggle ${s.gender}" onclick="toggleGender(${i})">${s.gender==='boy'?'M':'F'}</button>`;
+    grid.appendChild(div);
+  });
+}
+function toggleGender(i) {
+  students[i].gender = students[i].gender === 'boy' ? 'girl' : 'boy';
+  saveState(); renderStudentGrid();
+}
+function resetNames() {
+  students = DEFAULT_STUDENTS.map(s => ({...s}));
+  saveState(); renderStudentGrid();
+}
+
+// ─── SEATING ALGORITHM ───────────────────────────────────────────────────────
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// Occupied seat indices — desks 0-3 and 5-6 fully occupied;
+// desks 4, 7, 8 (back row of each column) have 2 students at inner positions only.
+const OCCUPIED_INDICES = (() => {
+  const idx = [];
+  for (let d = 0; d < 4; d++) for (let p = 0; p < 4; p++) idx.push(d*4+p); // left front
+  idx.push(4*4+1); idx.push(4*4+2);                                          // left back
+  for (let d = 5; d < 7; d++) for (let p = 0; p < 4; p++) idx.push(d*4+p); // right front
+  idx.push(7*4+1); idx.push(7*4+2);                                          // right mid-back
+  idx.push(8*4+1); idx.push(8*4+2);                                          // right back
+  return idx; // 16 + 2 + 8 + 2 + 2 = 30
+})();
+
+function initSeating() {
+  const seats = new Array(TOTAL_SEATS).fill(null);
+  const pool = shuffle([...Array(NUM_STUDENTS).keys()]);
+  OCCUPIED_INDICES.forEach((si, k) => { seats[si] = pool[k]; });
+  return seats;
+}
+
+function computeEnergy(seats, gW, hW, nnW) {
+  let E = 0;
+  for (let d = 0; d < NUM_DESKS; d++) {
+    const base = d * 4;
+
+    // --- Hard structural constraints ---
+    for (let p = 0; p < 4; p++) {
+      if (seats[base + p] === null) {
+        if (FRONT_DESKS.has(d))  E += 100000; // front row must be full
+        else if (MIDDLE_DESKS.has(d)) E += 5000; // middle rows should be full
+        if (p === 1 || p === 2)  E += 10000;  // empties only at row ends
+      }
+    }
+
+    // --- Soft constraints on adjacent pairs ---
+    for (let p = 0; p < 3; p++) {
+      const s1 = seats[base + p];
+      const s2 = seats[base + p + 1];
+      if (s1 !== null && s2 !== null) {
+        // Penalty for previously-paired students
+        const prev = history[s1][s2];
+        if (prev > 0) E += prev * hW;
+        // Penalty for same-gender neighbors
+        if (students[s1].gender === students[s2].gender) E += gW;
+      }
+    }
+  }
+
+  // --- Constraint: each student must sit next to ≥1 new person ---
+  for (let d = 0; d < NUM_DESKS; d++) {
+    const base = d * 4;
+    for (let p = 0; p < 4; p++) {
+      const s = seats[base + p];
+      if (s === null) continue;
+      let hasNew = false;
+      const left  = p > 0 ? seats[base + p - 1] : null;
+      const right = p < 3 ? seats[base + p + 1] : null;
+      if (left  !== null && history[s][left]  === 0) hasNew = true;
+      if (right !== null && history[s][right] === 0) hasNew = true;
+      if (!hasNew) E += nnW;
+    }
+  }
+
+  return E;
+}
+
+async function runMC() {
+  const iters = parseInt(document.getElementById('iterations').value) || 60000;
+  const T0    = parseFloat(document.getElementById('temperature').value) || 80;
+  const gW    = parseFloat(document.getElementById('genderW').value);
+  const hW    = parseFloat(document.getElementById('histW').value);
+  const nnW   = parseFloat(document.getElementById('newNeighW').value);
+
+  document.getElementById('runBtn').disabled = true;
+  document.getElementById('acceptBtn').disabled = true;
+  document.getElementById('classCard').style.display = 'none';
+  document.getElementById('statsCard').style.display = 'none';
+  document.getElementById('progWrap').style.display = 'block';
+  await tick();
+
+  // Run several restarts and keep the best
+  const NUM_RESTARTS = 3;
+  let globalBest = null, globalBestE = Infinity;
+
+  for (let restart = 0; restart < NUM_RESTARTS; restart++) {
+    let seats = initSeating();
+    let E     = computeEnergy(seats, gW, hW, nnW);
+    let best  = [...seats], bestE = E;
+
+    const CHUNK = 2000;
+    for (let iter = 0; iter < iters; iter += CHUNK) {
+      const end = Math.min(iter + CHUNK, iters);
+      for (let k = iter; k < end; k++) {
+        // Exponential annealing
+        const T = T0 * Math.exp(-5 * k / iters) + 0.5;
+
+        // Pick two random seat indices to swap
+        const a = Math.floor(Math.random() * TOTAL_SEATS);
+        let b = Math.floor(Math.random() * (TOTAL_SEATS - 1));
+        if (b >= a) b++;
+
+        // Swap
+        const tmp = seats[a]; seats[a] = seats[b]; seats[b] = tmp;
+
+        const newE = computeEnergy(seats, gW, hW, nnW);
+        const dE   = newE - E;
+
+        if (dE <= 0 || Math.random() < Math.exp(-dE / T)) {
+          E = newE;
+          if (E < bestE) { bestE = E; best = [...seats]; }
+        } else {
+          // Undo swap
+          seats[b] = seats[a]; seats[a] = tmp;
+        }
+      }
+
+      const pct = ((restart * iters + Math.min(iter + CHUNK, iters)) / (NUM_RESTARTS * iters)) * 100;
+      setProgress(pct,
+        `Restart ${restart+1}/${NUM_RESTARTS} | ${Math.min(iter+CHUNK,iters).toLocaleString()}/${iters.toLocaleString()} iterations | E: ${E.toFixed(0)} | Best: ${bestE.toFixed(0)}`);
+      await tick();
+    }
+
+    if (bestE < globalBestE) { globalBestE = bestE; globalBest = best; }
+  }
+
+  setProgress(100, `Done! Best energy: ${globalBestE.toFixed(0)}`);
+  currentSeating = globalBest;
+  displaySeating(globalBest, globalBestE);
+  document.getElementById('runBtn').disabled = false;
+  document.getElementById('acceptBtn').disabled = false;
+}
+
+function tick() { return new Promise(r => setTimeout(r, 0)); }
+function setProgress(pct, txt) {
+  document.getElementById('progBar').style.width = Math.min(100, pct) + '%';
+  document.getElementById('progText').textContent = txt;
+}
+
+// ─── DISPLAY ─────────────────────────────────────────────────────────────────
+function makeDeskBlock(seats, deskIdx) {
+  const blk  = document.createElement('div');
+  blk.className = 'desk-block';
+  const base = deskIdx * 4;
+  for (let p = 0; p < 4; p++) {
+    const stud = seats[base + p];
+    const cell = document.createElement('div');
+    cell.className = 'seat';
+    if (stud === null) {
+      cell.classList.add('empty');
+      cell.innerHTML = '<span>—</span>';
+    } else {
+      const s      = students[stud];
+      const left   = p > 0 ? seats[base + p - 1] : null;
+      const right  = p < 3 ? seats[base + p + 1] : null;
+      let hasNew = false, hasRepeat = false;
+      if (left  !== null) { if (history[stud][left]  === 0) hasNew = true; else hasRepeat = true; }
+      if (right !== null) { if (history[stud][right] === 0) hasNew = true; else hasRepeat = true; }
+      cell.classList.add(s.gender);
+      const rCnt = (left  !== null && history[stud][left]  > 0 ? 1 : 0)
+                 + (right !== null && history[stud][right] > 0 ? 1 : 0);
+      const nCnt = (left  !== null && history[stud][left]  === 0 ? 1 : 0)
+                 + (right !== null && history[stud][right] === 0 ? 1 : 0);
+      const sub = sessionCount === 0 ? '' : `<div class="seat-sub">${nCnt} new, ${rCnt} seen</div>`;
+      cell.innerHTML = `<span>${esc(s.name)}</span>${sub}`;
+      if (hasRepeat && !hasNew && sessionCount > 0) {
+        const dot = document.createElement('div');
+        dot.className = 'repeat-dot';
+        dot.title = 'No new neighbor!';
+        cell.appendChild(dot);
+      }
+    }
+    blk.appendChild(cell);
+  }
+  return blk;
+}
+
+function displaySeating(seats, energy) {
+  const disp = document.getElementById('seatingDisplay');
+  disp.innerHTML = '';
+
+  for (const [label, isFront, leftIdx, rightIdx] of DESK_LAYOUT) {
+    // Label cell
+    const lbl = document.createElement('div');
+    lbl.className = 'cl-lbl' + (isFront ? ' front' : '');
+    lbl.textContent = label + (isFront ? ' (front)' : '');
+    disp.appendChild(lbl);
+
+    // Left desk
+    const leftWrap = document.createElement('div');
+    leftWrap.className = 'cl-left';
+    leftWrap.appendChild(makeDeskBlock(seats, leftIdx));
+    disp.appendChild(leftWrap);
+
+    // Aisle
+    const aisle = document.createElement('div');
+    aisle.className = 'cl-aisle';
+    aisle.textContent = '|';
+    disp.appendChild(aisle);
+
+    // Right desk (or empty placeholder)
+    const rightWrap = document.createElement('div');
+    rightWrap.className = 'cl-right';
+    if (rightIdx !== null) rightWrap.appendChild(makeDeskBlock(seats, rightIdx));
+    disp.appendChild(rightWrap);
+  }
+
+  document.getElementById('classCard').style.display = 'block';
+
+  // Compute stats
+  let totalPairs = 0, newPairs = 0, samePairs = 0, sameGenderPairs = 0;
+  let studNoNew = [];
+  const seen = new Set();
+
+  for (let d = 0; d < NUM_DESKS; d++) {
+    const base = d * 4;
+    // Adjacent pairs
+    for (let p = 0; p < 3; p++) {
+      const s1 = seats[base + p], s2 = seats[base + p + 1];
+      if (s1 !== null && s2 !== null) {
+        totalPairs++;
+        if (history[s1][s2] > 0) samePairs++; else newPairs++;
+        if (students[s1].gender === students[s2].gender) sameGenderPairs++;
+      }
+    }
+    // New-neighbor check per student
+    for (let p = 0; p < 4; p++) {
+      const s = seats[base + p];
+      if (s === null || seen.has(s)) continue;
+      seen.add(s);
+      const left  = p > 0 ? seats[base + p - 1] : null;
+      const right = p < 3 ? seats[base + p + 1] : null;
+      let hasNew = false;
+      if (left  !== null && history[s][left]  === 0) hasNew = true;
+      if (right !== null && history[s][right] === 0) hasNew = true;
+      if (!hasNew) studNoNew.push(students[s].name);
+    }
+  }
+
+  const statsRow = document.getElementById('statsRow');
+  const noNewHtml = studNoNew.length === 0
+    ? `<div class="chip ok">✓ All 30 students have a new neighbor</div>`
+    : `<div class="chip warn">No new neighbor: <strong>${studNoNew.join(', ')}</strong></div>`;
+
+  statsRow.innerHTML =
+    `<div class="chip">Energy: <strong>${energy.toFixed(0)}</strong></div>` +
+    `<div class="chip">Adjacent pairs: <strong>${totalPairs}</strong></div>` +
+    `<div class="chip">New pairs: <strong>${newPairs}</strong></div>` +
+    `<div class="chip">Repeated pairs: <strong>${samePairs}</strong></div>` +
+    `<div class="chip">Same-gender adjacent: <strong>${sameGenderPairs}/${totalPairs}</strong></div>` +
+    `<div class="chip">Sessions recorded: <strong>${sessionCount}</strong></div>` +
+    noNewHtml;
+
+  document.getElementById('statsCard').style.display = 'block';
+}
+
+// ─── HISTORY ─────────────────────────────────────────────────────────────────
+function acceptSeating() {
+  if (!currentSeating) return;
+  for (let d = 0; d < NUM_DESKS; d++) {
+    const base = d * 4;
+    for (let p = 0; p < 3; p++) {
+      const s1 = currentSeating[base + p], s2 = currentSeating[base + p + 1];
+      if (s1 !== null && s2 !== null) {
+        history[s1][s2]++;
+        history[s2][s1]++;
+      }
+    }
+  }
+  sessionCount++;
+  saveState();
+  updateHistoryDisplay();
+  document.getElementById('acceptBtn').disabled = true;
+  document.getElementById('acceptBtn').textContent = '✔ Saved!';
+  setTimeout(() => { document.getElementById('acceptBtn').textContent = '✔ Accept & Save to History'; }, 2000);
+  // Redisplay with updated indicators
+  displaySeating(currentSeating, computeEnergy(currentSeating,
+    parseFloat(document.getElementById('genderW').value),
+    parseFloat(document.getElementById('histW').value),
+    parseFloat(document.getElementById('newNeighW').value)));
+}
+
+function clearHistory() {
+  if (!confirm('Clear all seating history? This cannot be undone.')) return;
+  history = Array.from({length:NUM_STUDENTS}, () => new Array(NUM_STUDENTS).fill(0));
+  sessionCount = 0;
+  saveState();
+  updateHistoryDisplay();
+}
+
+function updateHistoryDisplay() {
+  const el = document.getElementById('historyDiv');
+  if (sessionCount === 0) {
+    el.textContent = 'No seating history yet. Generate and accept a seating to start tracking.';
+    return;
+  }
+  const total = NUM_STUDENTS * (NUM_STUDENTS - 1) / 2;
+  let never = 0;
+  const pairs = [];
+  for (let i = 0; i < NUM_STUDENTS; i++) {
+    for (let j = i + 1; j < NUM_STUDENTS; j++) {
+      const c = history[i][j];
+      if (c === 0) never++;
+      else pairs.push({i, j, c});
+    }
+  }
+  pairs.sort((a, b) => b.c - a.c);
+  const top = pairs.slice(0, 6).map(p => `${students[p.i].name}&amp;${students[p.j].name}(×${p.c})`).join(', ');
+  el.innerHTML =
+    `<strong>${sessionCount}</strong> session(s) recorded. ` +
+    `<strong>${never}</strong>/${total} student pairs have never sat together.<br>` +
+    (pairs.length ? `Most frequent pairs: ${top}` : '');
+}
+
+// ─── INIT ────────────────────────────────────────────────────────────────────
+loadState();
+renderStudentGrid();
+updateHistoryDisplay();
+</script>
+</body>
+</html>
